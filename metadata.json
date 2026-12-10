@@ -1,0 +1,6 @@
+{
+  "name": "GP Banka",
+  "description": "Neo-Academic student hub for Government Polytechnic Banka featuring SBTE study notes, video lectures, PYQs, syllabus, and campus notices.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

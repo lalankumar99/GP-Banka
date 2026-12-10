@@ -1,0 +1,91 @@
+<resources>
+    <string name="app_name">GP Banka</string>
+    <string name="institute_full_name">Government Polytechnic Banka</string>
+    <string name="status_sbte_live">SBTE • LIVE</string>
+
+    <!-- Home Screen -->
+    <string name="search_placeholder_home">Search notes, PYQs, syllabus...</string>
+    <string name="search_placeholder_notes">Search subjects, PDF notes, PYQs...</string>
+    <string name="search_placeholder_videos">Search video lectures, topics, codes...</string>
+    <string name="search_placeholder_notices">Search SBTE &amp; campus notices...</string>
+    <string name="clear_search">Clear search</string>
+
+    <string name="section_select_branch">Engineering Branch</string>
+    <string name="section_select_semester">Semester</string>
+    <string name="section_quick_access">Quick Access</string>
+    <string name="section_quick_access_subtitle">Jump directly to SBTE diploma hubs</string>
+    <string name="section_spotlight_notice">Spotlight Campus Notice</string>
+    <string name="section_recent_notes">Recent Study Notes</string>
+    <string name="section_see_all">See All</string>
+
+    <string name="tile_notes_title">Study Notes</string>
+    <string name="tile_notes_subtitle">PDF Vault &amp; Handouts</string>
+    <string name="tile_videos_title">Video Lectures</string>
+    <string name="tile_videos_subtitle">HD Engineering Classes</string>
+    <string name="tile_pyq_title">PYQ Papers</string>
+    <string name="tile_pyq_subtitle">Solved Exam Sets</string>
+    <string name="tile_syllabus_title">SBTE Syllabus</string>
+    <string name="tile_syllabus_subtitle">Official Curriculum</string>
+
+    <!-- Notes & PDF Viewer -->
+    <string name="notes_screen_title">Study Vault</string>
+    <string name="notes_screen_subtitle">Notes, PYQ Papers &amp; SBTE Curriculum</string>
+    <string name="tab_study_notes">Study Notes</string>
+    <string name="tab_pyq_papers">PYQ Papers</string>
+    <string name="tab_sbte_syllabus">SBTE Syllabus</string>
+    <string name="tag_pdf">PDF</string>
+    <string name="action_read_pdf">Read PDF</string>
+    <string name="pdf_loading">Loading document in reader...</string>
+    <string name="pdf_error_title">Unable to render preview</string>
+    <string name="pdf_error_subtitle">Check your internet connection and tap reload to refresh the document.</string>
+    <string name="action_reload">Reload</string>
+
+    <!-- Video Lectures & Custom Player -->
+    <string name="videos_screen_title">Video Lectures</string>
+    <string name="videos_screen_subtitle">Ad-free distraction-free polytechnic classes</string>
+    <string name="action_watch_lecture">Watch</string>
+    <string name="video_up_next">Up Next Lectures</string>
+    <string name="video_about_lecture">About This Lecture</string>
+    <string name="video_speed_label">Speed</string>
+    <string name="video_loading">Preparing lecture stream...</string>
+
+    <!-- Notices Screen -->
+    <string name="notices_screen_title">Notice Board</string>
+    <string name="notices_screen_subtitle">Official SBTE Bihar &amp; GP Banka Circulars</string>
+    <string name="notice_pinned_label">PINNED</string>
+    <string name="notice_all_filter">All</string>
+    <string name="action_view_all">View All</string>
+    <string name="action_read_more">Read Details</string>
+    <string name="action_show_less">Hide Details</string>
+    <string name="action_open_circular">Open Official PDF</string>
+
+    <!-- Navigation & Common -->
+    <string name="nav_home">Home</string>
+    <string name="nav_notes">Notes</string>
+    <string name="nav_videos">Videos</string>
+    <string name="nav_notices">Notices</string>
+    <string name="action_reset_filters">Reset Filters</string>
+    <string name="section_count_format">%1$d items</string>
+
+    <string name="empty_notes_title">No matching PDFs found</string>
+    <string name="empty_notes_subtitle">Try switching to All branches or clearing your search query.</string>
+    <string name="empty_videos_title">No matching lectures found</string>
+    <string name="empty_videos_subtitle">Adjust your branch, semester, or subject search to browse all lectures.</string>
+    <string name="empty_notices_title">No matching notices found</string>
+    <string name="empty_notices_subtitle">Select All categories or clear your search to view every campus update.</string>
+
+    <!-- Accessibility Content Descriptions -->
+    <string name="cd_gp_banka_emblem">GP Banka geometric crest emblem</string>
+    <string name="cd_notifications">Open notice board</string>
+    <string name="cd_theme_toggle">Toggle light and dark theme</string>
+    <string name="cd_search_icon">Search icon</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_reload_pdf">Reload PDF document</string>
+    <string name="cd_play_pause">Play or pause lecture</string>
+    <string name="cd_rewind_10">Rewind 10 seconds</string>
+    <string name="cd_forward_10">Forward 10 seconds</string>
+    <string name="cd_toggle_fullscreen">Toggle landscape fullscreen</string>
+    <string name="cd_playback_speed">Change playback speed</string>
+    <string name="cd_notice_indicator">Pinned notice indicator</string>
+    <string name="cd_open_resource">Open document</string>
+</resources>

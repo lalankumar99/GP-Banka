@@ -35,9 +35,16 @@
     <string name="tab_sbte_syllabus">SBTE Syllabus</string>
     <string name="tag_pdf">PDF</string>
     <string name="action_read_pdf">Read PDF</string>
-    <string name="pdf_loading">Loading document in reader...</string>
-    <string name="pdf_error_title">Unable to render preview</string>
-    <string name="pdf_error_subtitle">Check your internet connection and tap reload to refresh the document.</string>
+    <string name="pdf_loading">Downloading PDF document...</string>
+    <string name="pdf_rendering">Rendering high-res pages...</string>
+    <string name="pdf_error_title">Unable to open PDF</string>
+    <string name="pdf_error_subtitle">Check your internet connection or verify that the document link is publicly accessible, then tap Reload.</string>
+    <string name="pdf_page_counter_format">Page %1$d / %2$d</string>
+    <string name="pdf_page_label_format">Page %1$d</string>
+    <string name="pdf_offline_cached">Offline Ready</string>
+    <string name="pdf_night_mode_on">Eye-Care On</string>
+    <string name="pdf_night_mode_off">Eye-Care</string>
+    <string name="pdf_zoom_format">%1$d%%</string>
     <string name="action_reload">Reload</string>
 
     <!-- Video Lectures & Custom Player -->
@@ -47,7 +54,12 @@
     <string name="video_up_next">Up Next Lectures</string>
     <string name="video_about_lecture">About This Lecture</string>
     <string name="video_speed_label">Speed</string>
+    <string name="video_quality_label">Quality</string>
+    <string name="video_quality_auto">Auto</string>
     <string name="video_loading">Preparing lecture stream...</string>
+    <string name="video_error_title">Playback interrupted</string>
+    <string name="video_error_subtitle">Could not start this lecture stream right now. Tap Reload to reconnect or try the next lecture.</string>
+    <string name="action_next_lecture">Next Lecture</string>
 
     <!-- Notices Screen -->
     <string name="notices_screen_title">Notice Board</string>
@@ -81,11 +93,16 @@
     <string name="cd_search_icon">Search icon</string>
     <string name="cd_back">Navigate back</string>
     <string name="cd_reload_pdf">Reload PDF document</string>
+    <string name="cd_pdf_night_mode">Toggle eye-care night reading mode</string>
+    <string name="cd_pdf_zoom_in">Zoom in PDF</string>
+    <string name="cd_pdf_zoom_out">Zoom out PDF</string>
+    <string name="cd_pdf_zoom_reset">Reset PDF zoom</string>
     <string name="cd_play_pause">Play or pause lecture</string>
     <string name="cd_rewind_10">Rewind 10 seconds</string>
     <string name="cd_forward_10">Forward 10 seconds</string>
     <string name="cd_toggle_fullscreen">Toggle landscape fullscreen</string>
     <string name="cd_playback_speed">Change playback speed</string>
+    <string name="cd_playback_quality">Change video quality</string>
     <string name="cd_notice_indicator">Pinned notice indicator</string>
     <string name="cd_open_resource">Open document</string>
 </resources>

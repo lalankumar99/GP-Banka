@@ -1,7 +1,10 @@
 package com.example.ui.home
 
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.CatalogSyncRepository
 import com.example.model.Branch
 import com.example.model.GPBankaSampleData
 import com.example.model.HomeTab
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 @Immutable
 data class GPBankaUiState(
@@ -134,6 +138,24 @@ class HomeViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(GPBankaUiState())
     val uiState: StateFlow<GPBankaUiState> = _uiState.asStateFlow()
+
+    private var hasSyncedCatalog = false
+
+    fun syncRemoteCatalog(context: Context) {
+        if (hasSyncedCatalog) return
+        hasSyncedCatalog = true
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            val snapshot = CatalogSyncRepository.loadMergedCatalog(appContext)
+            _uiState.update { state ->
+                state.copy(
+                    allStudyMaterials = snapshot.studyMaterials,
+                    allVideoLectures = snapshot.videoLectures,
+                    allNotices = snapshot.notices,
+                )
+            }
+        }
+    }
 
     fun onTabSelected(tab: HomeTab) {
         _uiState.update { it.copy(activeTab = tab) }

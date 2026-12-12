@@ -4,9 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -38,11 +37,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,14 +56,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -71,6 +77,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,6 +85,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -88,32 +97,17 @@ import com.example.ui.theme.GPBankaThemeTokens
 import com.example.ui.theme.IceWhite
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MidnightDeepest
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.YouTubePlayer
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.AbstractYouTubePlayerListener
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
-import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-private enum class SpeedOption(
-    val label: String,
-    val rate: PlayerConstants.PlaybackRate,
-) {
-    NORMAL("1x", PlayerConstants.PlaybackRate.RATE_1),
-    FAST_1_25("1.25x", PlayerConstants.PlaybackRate.RATE_1_25),
-    FAST_1_5("1.5x", PlayerConstants.PlaybackRate.RATE_1_5),
-    DOUBLE("2x", PlayerConstants.PlaybackRate.RATE_2),
-}
-
 /**
  * 100% Custom White-Label Video Player Screen (`VideoPlayerScreen`).
- * - Zero YouTube branding, zero title bar, zero YouTube app/browser redirects:
- *   Uses `androidyoutubeplayer:core` with `controls(0).rel(0).ivLoadPolicy(3)` + full Compose
- *   touch shield blocking all embedded YouTube link clicks.
+ * - Eliminates ALL YouTube UI elements (top channel avatar/title bar, bottom-left Share button,
+ *   auto-captions/subtitles, bottom-right "More videos" card, and YouTube logo) using
+ *   strict 16:9 vertical overscan clipping + active caption module unloading + full Compose touch shield.
  * - Custom auto-hiding Compose overlay: Rewind 10s, Custom Play/Pause, Forward 10s,
- *   Progress Seekbar, live timestamp, playback speed selector (1x, 1.25x, 1.5x, 2x),
- *   and bottom-right Corner Rotate/Fullscreen button toggling Landscape Fullscreen <-> Portrait.
+ *   Progress Seekbar, live timestamp, Video Quality selector (Auto, 1080p, 720p, 480p, 360p, 240p),
+ *   Playback Speed selector (1x, 1.25x, 1.5x, 2x), and bottom-right Landscape Fullscreen rotation.
  */
 @Composable
 fun VideoPlayerScreen(
@@ -128,8 +122,10 @@ fun VideoPlayerScreen(
     val activity = remember(context) { context.findActivity() }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var youTubePlayerRef by remember { mutableStateOf<YouTubePlayer?>(null) }
+    var controllerRef by remember { mutableStateOf<WhiteLabelPlayerController?>(null) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var isPlayerReady by remember { mutableStateOf(false) }
+    var loadedVideoId by remember { mutableStateOf<String?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
     var currentSeconds by remember { mutableFloatStateOf(0f) }
@@ -137,11 +133,106 @@ fun VideoPlayerScreen(
     var isSeeking by remember { mutableStateOf(false) }
     var seekSliderValue by remember { mutableFloatStateOf(0f) }
 
+    var playerSessionKey by remember { mutableIntStateOf(0) }
+    var useFallbackOrigin by remember { mutableStateOf(false) }
+    var playbackErrorCode by remember { mutableStateOf<Int?>(null) }
+
     var selectedSpeed by remember { mutableStateOf(SpeedOption.NORMAL) }
     var showSpeedPicker by remember { mutableStateOf(false) }
+
+    var availableQualities by remember { mutableStateOf(VideoQualityOption.entries.toList()) }
+    var selectedQuality by remember { mutableStateOf(VideoQualityOption.AUTO) }
+    var activeStreamQuality by remember { mutableStateOf<VideoQualityOption?>(null) }
+    var showQualityPicker by remember { mutableStateOf(false) }
+
     var isFullscreen by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsInteractionTick by remember { mutableIntStateOf(0) }
+
+    val latestCallbacks by rememberUpdatedState(
+        WhiteLabelPlayerCallbacks(
+            onReady = {
+                isPlayerReady = true
+                playbackErrorCode = null
+                loadedVideoId = lecture.youtubeVideoId
+                controllerRef?.setPlaybackRate(selectedSpeed.rate)
+                if (selectedQuality != VideoQualityOption.AUTO) {
+                    controllerRef?.setQuality(selectedQuality)
+                }
+            },
+            onStateChange = { state ->
+                when (state) {
+                    WhiteLabelPlayerState.PLAYING -> {
+                        playbackErrorCode = null
+                        isPlaying = true
+                        isBuffering = false
+                    }
+                    WhiteLabelPlayerState.PAUSED,
+                    WhiteLabelPlayerState.ENDED,
+                    -> {
+                        isPlaying = false
+                        isBuffering = false
+                        controlsVisible = true
+                    }
+                    WhiteLabelPlayerState.BUFFERING -> {
+                        isBuffering = true
+                    }
+                    WhiteLabelPlayerState.CUED -> {
+                        isBuffering = false
+                        controllerRef?.play()
+                    }
+                }
+            },
+            onProgress = { cur, dur ->
+                currentSeconds = cur
+                if (dur > 0f) totalSeconds = dur
+                if (!isSeeking) {
+                    seekSliderValue = cur
+                }
+            },
+            onAvailableQualities = { options ->
+                availableQualities = options
+            },
+            onActiveQualityChanged = { quality ->
+                activeStreamQuality = quality
+            },
+            onError = { code ->
+                if (!useFallbackOrigin && code != -200) {
+                    useFallbackOrigin = true
+                    isPlayerReady = false
+                    loadedVideoId = null
+                    controllerRef = null
+                    isBuffering = true
+                    playerSessionKey++
+                } else {
+                    isPlaying = false
+                    isBuffering = false
+                    playbackErrorCode = code
+                    controlsVisible = true
+                }
+            },
+        ),
+    )
+
+    // Pause WebView cleanly when app goes to background
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    controllerRef?.pause()
+                    webViewRef?.onPause()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    webViewRef?.onResume()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     // Apply orientation & immersive system bar toggle cleanly
     LaunchedEffect(isFullscreen) {
@@ -171,7 +262,6 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Handle system back press: exit Landscape Fullscreen first, then leave player
     BackHandler {
         if (isFullscreen) {
             isFullscreen = false
@@ -180,96 +270,37 @@ fun VideoPlayerScreen(
         }
     }
 
-    // Load new lecture seamlessly when student selects from "Up Next"
+    // Switch lecture seamlessly when user taps an "Up Next" video
     LaunchedEffect(lecture.youtubeVideoId, isPlayerReady) {
-        if (isPlayerReady) {
+        if (isPlayerReady && loadedVideoId != null && loadedVideoId != lecture.youtubeVideoId) {
+            loadedVideoId = lecture.youtubeVideoId
+            playbackErrorCode = null
             currentSeconds = 0f
+            seekSliderValue = 0f
             totalSeconds = 0f
             isBuffering = true
-            youTubePlayerRef?.loadVideo(lecture.youtubeVideoId, 0f)
-            youTubePlayerRef?.setPlaybackRate(selectedSpeed.rate)
+            activeStreamQuality = null
+            controllerRef?.loadVideo(lecture.youtubeVideoId)
+            controllerRef?.setPlaybackRate(selectedSpeed.rate)
+            if (selectedQuality != VideoQualityOption.AUTO) {
+                controllerRef?.setQuality(selectedQuality)
+            }
         }
     }
 
     // Auto-hide custom Compose controls after 3.5s while playing
-    LaunchedEffect(controlsVisible, isPlaying, isSeeking, showSpeedPicker, controlsInteractionTick) {
-        if (controlsVisible && isPlaying && !isSeeking && !showSpeedPicker) {
+    LaunchedEffect(
+        controlsVisible,
+        isPlaying,
+        isSeeking,
+        showSpeedPicker,
+        showQualityPicker,
+        playbackErrorCode,
+        controlsInteractionTick,
+    ) {
+        if (controlsVisible && isPlaying && !isSeeking && !showSpeedPicker && !showQualityPicker && playbackErrorCode == null) {
             delay(3500L)
             controlsVisible = false
-        }
-    }
-
-    val youTubePlayerView = remember(context) {
-        YouTubePlayerView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            enableAutomaticInitialization = false
-
-            val options = IFramePlayerOptions.Builder(context)
-                .controls(0)
-                .rel(0)
-                .ivLoadPolicy(3)
-                .ccLoadPolicy(0)
-                .build()
-
-            initialize(
-                object : AbstractYouTubePlayerListener() {
-                    override fun onReady(youTubePlayer: YouTubePlayer) {
-                        youTubePlayerRef = youTubePlayer
-                        isPlayerReady = true
-                        youTubePlayer.loadVideo(lecture.youtubeVideoId, 0f)
-                        youTubePlayer.setPlaybackRate(selectedSpeed.rate)
-                    }
-
-                    override fun onStateChange(
-                        youTubePlayer: YouTubePlayer,
-                        state: PlayerConstants.PlayerState,
-                    ) {
-                        when (state) {
-                            PlayerConstants.PlayerState.PLAYING -> {
-                                isPlaying = true
-                                isBuffering = false
-                            }
-                            PlayerConstants.PlayerState.PAUSED,
-                            PlayerConstants.PlayerState.ENDED,
-                            -> {
-                                isPlaying = false
-                                isBuffering = false
-                                controlsVisible = true
-                            }
-                            PlayerConstants.PlayerState.BUFFERING -> {
-                                isBuffering = true
-                            }
-                            else -> Unit
-                        }
-                    }
-
-                    override fun onCurrentSecond(youTubePlayer: YouTubePlayer, second: Float) {
-                        currentSeconds = second
-                        if (!isSeeking) {
-                            seekSliderValue = second
-                        }
-                    }
-
-                    override fun onVideoDuration(youTubePlayer: YouTubePlayer, duration: Float) {
-                        if (duration > 0f) {
-                            totalSeconds = duration
-                        }
-                    }
-                },
-                options,
-            )
-        }
-    }
-
-    // Bind lifecycle & release cleanly
-    DisposableEffect(lifecycleOwner, youTubePlayerView) {
-        lifecycleOwner.lifecycle.addObserver(youTubePlayerView)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(youTubePlayerView)
-            youTubePlayerView.release()
         }
     }
 
@@ -280,28 +311,74 @@ fun VideoPlayerScreen(
             .then(if (!isFullscreen) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier),
     ) {
         // ====================================================================
-        // White-Label Video Viewport + 100% Custom Compose Overlay
+        // White-Label 16:9 Clipped Viewport + Custom Compose Controls Overlay
         // ====================================================================
         Box(
             modifier = if (isFullscreen) {
-                Modifier.fillMaxSize()
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
             } else {
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-            }
-                .background(Color.Black),
+                    .background(Color.Black)
+            },
+            contentAlignment = Alignment.Center,
         ) {
-            // Underlying YouTube IFrame player (native controls & annotations disabled)
-            AndroidView(
-                factory = { youTubePlayerView },
+            // Strictly 16:9 centered clip container so vertical overscan never crops the video
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("white_label_youtube_surface"),
-            )
+                    .aspectRatio(16f / 9f)
+                    .clipToBounds()
+                    .background(Color.Black),
+            ) {
+                key(playerSessionKey) {
+                    AndroidView(
+                        factory = { ctx ->
+                            val originUrl = if (useFallbackOrigin) {
+                                "https://www.youtube.com"
+                            } else {
+                                "https://${ctx.packageName}"
+                            }
+                            createWhiteLabelYouTubeWebView(
+                                context = ctx,
+                                initialVideoId = lecture.youtubeVideoId,
+                                originUrl = originUrl,
+                                callbacksProvider = { latestCallbacks },
+                            ).also { created ->
+                                webViewRef = created
+                                controllerRef = WhiteLabelPlayerController(created)
+                            }
+                        },
+                        onRelease = { view ->
+                            view.stopLoading()
+                            view.onPause()
+                            view.destroy()
+                            if (webViewRef === view) {
+                                webViewRef = null
+                                controllerRef = null
+                            }
+                            isPlayerReady = false
+                            loadedVideoId = null
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("white_label_youtube_surface"),
+                    )
+                }
 
-            // Full-coverage transparent gesture shield:
-            // Intercepts ALL taps so users can NEVER tap embedded YouTube logos or trigger redirects
+                // Subtle frosted backdrop while paused/ended/unstarted so no transient iframe frame leaks
+                if (!isPlaying && playbackErrorCode == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MidnightDeepest.copy(alpha = 0.58f)),
+                    )
+                }
+            }
+
+            // Full-coverage transparent gesture shield: blocks ALL taps from reaching iframe
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -309,14 +386,17 @@ fun VideoPlayerScreen(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) {
-                        showSpeedPicker = false
-                        controlsVisible = !controlsVisible
-                        controlsInteractionTick++
+                        if (playbackErrorCode == null) {
+                            showSpeedPicker = false
+                            showQualityPicker = false
+                            controlsVisible = !controlsVisible
+                            controlsInteractionTick++
+                        }
                     },
             )
 
-            // Center Buffering Indicator when overlay is hidden
-            if (isBuffering && !controlsVisible) {
+            // Center Buffering Indicator when controls are hidden
+            if (isBuffering && !controlsVisible && playbackErrorCode == null) {
                 CircularProgressIndicator(
                     color = tokens.cyanAccent,
                     strokeWidth = 3.dp,
@@ -326,22 +406,55 @@ fun VideoPlayerScreen(
                 )
             }
 
+            // White-Label Playback Error Recovery Overlay
+            if (playbackErrorCode != null) {
+                VideoErrorRecoveryOverlay(
+                    isFullscreen = isFullscreen,
+                    upNextLecture = upNextLectures.firstOrNull(),
+                    onBack = {
+                        if (isFullscreen) isFullscreen = false else onBack()
+                    },
+                    onRetry = {
+                        playbackErrorCode = null
+                        isBuffering = true
+                        isPlayerReady = false
+                        loadedVideoId = null
+                        controllerRef = null
+                        useFallbackOrigin = !useFallbackOrigin
+                        playerSessionKey++
+                    },
+                    onNextLecture = { next ->
+                        playbackErrorCode = null
+                        useFallbackOrigin = false
+                        onSelectLecture(next)
+                    },
+                )
+            }
+
             // 100% Custom Auto-Hiding Compose Controls Overlay
             androidx.compose.animation.AnimatedVisibility(
-                visible = controlsVisible,
+                visible = controlsVisible && playbackErrorCode == null,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                val qualityPillText = when {
+                    selectedQuality == VideoQualityOption.AUTO && activeStreamQuality != null ->
+                        "Auto (${activeStreamQuality?.shortBadge})"
+                    selectedQuality == VideoQualityOption.AUTO ->
+                        stringResource(R.string.video_quality_auto)
+                    else -> selectedQuality.shortBadge
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    MidnightDeepest.copy(alpha = 0.80f),
-                                    MidnightDeepest.copy(alpha = 0.34f),
-                                    MidnightDeepest.copy(alpha = 0.88f),
+                                    MidnightDeepest.copy(alpha = 0.84f),
+                                    MidnightDeepest.copy(alpha = 0.30f),
+                                    MidnightDeepest.copy(alpha = 0.90f),
                                 ),
                             ),
                         )
@@ -350,7 +463,7 @@ fun VideoPlayerScreen(
                             vertical = if (isFullscreen) 16.dp else 10.dp,
                         ),
                 ) {
-                    // TOP BAR: Back + Lecture Title + Branch/Sem Badge
+                    // TOP BAR: Back + Custom GP Banka Lecture Title & Code
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -411,13 +524,13 @@ fun VideoPlayerScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(MidnightDeepest.copy(alpha = 0.55f))
-                                .border(0.8.dp, IceWhite.copy(alpha = 0.25f), CircleShape)
+                                .background(MidnightDeepest.copy(alpha = 0.60f))
+                                .border(0.8.dp, IceWhite.copy(alpha = 0.28f), CircleShape)
                                 .clickable(role = Role.Button) {
                                     val target = (currentSeconds - 10f).coerceAtLeast(0f)
                                     currentSeconds = target
                                     seekSliderValue = target
-                                    youTubePlayerRef?.seekTo(target)
+                                    controllerRef?.seekTo(target)
                                     controlsInteractionTick++
                                 }
                                 .testTag("video_rewind_10_button")
@@ -442,12 +555,8 @@ fun VideoPlayerScreen(
                                 )
                                 .border(1.5.dp, IceWhite.copy(alpha = 0.65f), CircleShape)
                                 .clickable(role = Role.Button) {
-                                    val player = youTubePlayerRef ?: return@clickable
-                                    if (isPlaying) {
-                                        player.pause()
-                                    } else {
-                                        player.play()
-                                    }
+                                    val ctrl = controllerRef ?: return@clickable
+                                    if (isPlaying) ctrl.pause() else ctrl.play()
                                     controlsInteractionTick++
                                 }
                                 .testTag("video_play_pause_button")
@@ -475,14 +584,14 @@ fun VideoPlayerScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .background(MidnightDeepest.copy(alpha = 0.55f))
-                                .border(0.8.dp, IceWhite.copy(alpha = 0.25f), CircleShape)
+                                .background(MidnightDeepest.copy(alpha = 0.60f))
+                                .border(0.8.dp, IceWhite.copy(alpha = 0.28f), CircleShape)
                                 .clickable(role = Role.Button) {
                                     val maxSec = if (totalSeconds > 0f) totalSeconds else currentSeconds + 10f
                                     val target = (currentSeconds + 10f).coerceAtMost(maxSec)
                                     currentSeconds = target
                                     seekSliderValue = target
-                                    youTubePlayerRef?.seekTo(target)
+                                    controllerRef?.seekTo(target)
                                     controlsInteractionTick++
                                 }
                                 .testTag("video_forward_10_button")
@@ -498,14 +607,59 @@ fun VideoPlayerScreen(
                         }
                     }
 
-                    // BOTTOM DECK: Speed Selector Popover + Seekbar + Timestamp + Speed + Corner Rotate/Fullscreen
+                    // BOTTOM DECK: Quality / Speed Popovers + Seekbar + Timestamp + Quality + Speed + Fullscreen
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter),
                     ) {
-                        // Inline Playback Speed Selector Strip (1x, 1.25x, 1.5x, 2x)
-                        AnimatedVisibility(
+                        // Video Quality Picker Strip (Auto, 1080p, 720p, 480p, 360p, 240p)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showQualityPicker,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier.align(Alignment.End),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(bottom = 6.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MidnightDeepest.copy(alpha = 0.94f))
+                                    .border(1.dp, tokens.cyanAccent.copy(alpha = 0.55f), RoundedCornerShape(50))
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                availableQualities.forEach { option ->
+                                    val active = option == selectedQuality
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(if (active) tokens.primaryAccent else Color.Transparent)
+                                            .clickable(role = Role.Button) {
+                                                selectedQuality = option
+                                                controllerRef?.setQuality(option)
+                                                showQualityPicker = false
+                                                controlsInteractionTick++
+                                            }
+                                            .testTag("video_quality_${option.code}")
+                                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(
+                                            text = option.shortBadge,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp,
+                                            ),
+                                            color = IceWhite,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Playback Speed Picker Strip (1x, 1.25x, 1.5x, 2x)
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = showSpeedPicker,
                             enter = fadeIn(),
                             exit = fadeOut(),
@@ -515,8 +669,8 @@ fun VideoPlayerScreen(
                                 modifier = Modifier
                                     .padding(bottom = 6.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(MidnightDeepest.copy(alpha = 0.90f))
-                                    .border(1.dp, tokens.cyanAccent.copy(alpha = 0.5f), RoundedCornerShape(50))
+                                    .background(MidnightDeepest.copy(alpha = 0.94f))
+                                    .border(1.dp, tokens.cyanAccent.copy(alpha = 0.55f), RoundedCornerShape(50))
                                     .padding(horizontal = 6.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
@@ -525,12 +679,10 @@ fun VideoPlayerScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(
-                                                if (active) tokens.primaryAccent else Color.Transparent,
-                                            )
+                                            .background(if (active) tokens.primaryAccent else Color.Transparent)
                                             .clickable(role = Role.Button) {
                                                 selectedSpeed = option
-                                                youTubePlayerRef?.setPlaybackRate(option.rate)
+                                                controllerRef?.setPlaybackRate(option.rate)
                                                 showSpeedPicker = false
                                                 controlsInteractionTick++
                                             }
@@ -562,7 +714,7 @@ fun VideoPlayerScreen(
                             onValueChangeFinished = {
                                 isSeeking = false
                                 currentSeconds = seekSliderValue
-                                youTubePlayerRef?.seekTo(seekSliderValue)
+                                controllerRef?.seekTo(seekSliderValue)
                                 controlsInteractionTick++
                             },
                             valueRange = 0f..maxRange,
@@ -577,7 +729,7 @@ fun VideoPlayerScreen(
                                 .testTag("video_progress_seekbar"),
                         )
 
-                        // Bottom Row: Live Timestamp + Speed Pill + Bottom-Right Corner Fullscreen Rotate Button
+                        // Bottom Control Row: Timestamp | Quality | Speed | Rotate Fullscreen
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -593,57 +745,102 @@ fun VideoPlayerScreen(
                                     fontSize = 11.sp,
                                 ),
                                 color = IceWhite,
+                                maxLines = 1,
                                 modifier = Modifier.testTag("video_timestamp_text"),
                             )
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                // Video Quality Selector Pill
+                                val qualityCd = stringResource(R.string.cd_playback_quality)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 38.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MidnightDeepest.copy(alpha = 0.70f))
+                                        .border(
+                                            width = 0.9.dp,
+                                            color = if (showQualityPicker) tokens.cyanAccent else IceWhite.copy(alpha = 0.30f),
+                                            shape = RoundedCornerShape(50),
+                                        )
+                                        .clickable(role = Role.Button) {
+                                            showSpeedPicker = false
+                                            showQualityPicker = !showQualityPicker
+                                            controlsInteractionTick++
+                                        }
+                                        .testTag("video_quality_button")
+                                        .semantics { contentDescription = qualityCd }
+                                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.HighQuality,
+                                        contentDescription = null,
+                                        tint = tokens.cyanAccent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = qualityPillText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.5.sp,
+                                        ),
+                                        color = IceWhite,
+                                        maxLines = 1,
+                                    )
+                                }
+
+                                // Playback Speed Pill
                                 val speedCd = stringResource(R.string.cd_playback_speed)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     modifier = Modifier
-                                        .heightIn(min = 40.dp)
+                                        .heightIn(min = 38.dp)
                                         .clip(RoundedCornerShape(50))
-                                        .background(MidnightDeepest.copy(alpha = 0.65f))
+                                        .background(MidnightDeepest.copy(alpha = 0.70f))
                                         .border(
                                             width = 0.9.dp,
                                             color = if (showSpeedPicker) tokens.cyanAccent else IceWhite.copy(alpha = 0.30f),
                                             shape = RoundedCornerShape(50),
                                         )
                                         .clickable(role = Role.Button) {
+                                            showQualityPicker = false
                                             showSpeedPicker = !showSpeedPicker
                                             controlsInteractionTick++
                                         }
                                         .testTag("video_speed_button")
                                         .semantics { contentDescription = speedCd }
-                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                        .padding(horizontal = 9.dp, vertical = 5.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Speed,
                                         contentDescription = null,
                                         tint = tokens.cyanAccent,
-                                        modifier = Modifier.size(15.dp),
+                                        modifier = Modifier.size(14.dp),
                                     )
                                     Text(
                                         text = selectedSpeed.label,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = JetBrainsMonoFontFamily,
                                             fontWeight = FontWeight.Bold,
+                                            fontSize = 10.5.sp,
                                         ),
                                         color = IceWhite,
                                     )
                                 }
 
-                                // Bottom-Right Corner Rotate / Fullscreen Icon Button
+                                // Bottom-Right Corner Fullscreen Rotate Button
                                 val fullscreenCd = stringResource(R.string.cd_toggle_fullscreen)
                                 Box(
                                     modifier = Modifier
-                                        .size(48.dp)
+                                        .size(44.dp)
                                         .clip(CircleShape)
-                                        .background(MidnightDeepest.copy(alpha = 0.65f))
+                                        .background(MidnightDeepest.copy(alpha = 0.70f))
                                         .border(0.9.dp, tokens.cyanAccent.copy(alpha = 0.55f), CircleShape)
                                         .clickable(role = Role.Button) {
                                             isFullscreen = !isFullscreen
@@ -661,7 +858,7 @@ fun VideoPlayerScreen(
                                         },
                                         contentDescription = null,
                                         tint = IceWhite,
-                                        modifier = Modifier.size(24.dp),
+                                        modifier = Modifier.size(22.dp),
                                     )
                                 }
                             }
@@ -672,17 +869,17 @@ fun VideoPlayerScreen(
         }
 
         // ====================================================================
-        // Portrait Mode Details & "Up Next Lectures" Queue
+        // Portrait Mode: Lecture Metadata & Up Next Polytechnic Playlist
         // ====================================================================
         if (!isFullscreen) {
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item(key = "lecture_meta") {
+                item(key = "lecture_info") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -695,23 +892,22 @@ fun VideoPlayerScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "${lecture.branch.displayName} • ${lecture.semester.label}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = lecture.branch.accentColor,
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(lecture.branch.accentColor.copy(alpha = 0.15f))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(lecture.branch.accentColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "${lecture.branch.displayName} • ${lecture.semester.label}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = lecture.branch.accentColor,
+                                )
+                            }
                             Text(
-                                text = lecture.topicTag.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                text = lecture.subjectCode,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
                                 color = tokens.cyanAccent,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(tokens.cyanAccent.copy(alpha = 0.14f))
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
 
@@ -719,7 +915,7 @@ fun VideoPlayerScreen(
 
                         Text(
                             text = lecture.title,
-                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = tokens.primaryText,
                         )
 
@@ -732,12 +928,12 @@ fun VideoPlayerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.School,
                                 contentDescription = null,
-                                tint = tokens.cyanAccent,
+                                tint = tokens.amberAccent,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = "${lecture.instructor} • ${lecture.subjectCode}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                text = "${lecture.instructor} • ${lecture.topicTag} • ${lecture.durationLabel}",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = tokens.secondaryText,
                             )
                         }
@@ -746,94 +942,162 @@ fun VideoPlayerScreen(
 
                         Text(
                             text = stringResource(R.string.video_about_lecture),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = tokens.mutedText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = tokens.primaryText,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = lecture.description,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = tokens.secondaryText,
                         )
                     }
                 }
 
-                if (upNextLectures.isNotEmpty()) {
-                    item(key = "up_next_header") {
+                item(key = "up_next_heading") {
+                    Text(
+                        text = stringResource(R.string.video_up_next),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = tokens.primaryText,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                    )
+                }
+
+                items(
+                    items = upNextLectures,
+                    key = { it.id },
+                ) { nextLecture ->
+                    UpNextLectureRow(
+                        lecture = nextLecture,
+                        onClick = { onSelectLecture(nextLecture) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoErrorRecoveryOverlay(
+    isFullscreen: Boolean,
+    upNextLecture: VideoLecture?,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onNextLecture: (VideoLecture) -> Unit,
+) {
+    val tokens = GPBankaThemeTokens.colors
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MidnightDeepest.copy(alpha = 0.96f))
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    ) {
+        val backCd = stringResource(R.string.cd_back)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(tokens.cardSurfaceElevated)
+                .clickable(role = Role.Button, onClick = onBack)
+                .semantics { contentDescription = backCd },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = null,
+                tint = IceWhite,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = tokens.amberAccent,
+                modifier = Modifier.size(if (isFullscreen) 38.dp else 30.dp),
+            )
+            Text(
+                text = stringResource(R.string.video_error_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = IceWhite,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.video_error_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = IceWhite.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BouncyGlassSurface(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(50),
+                    pressedScale = 0.95f,
+                    backgroundBrush = tokens.primaryGradientBrush,
+                    borderBrush = Brush.linearGradient(
+                        listOf(IceWhite.copy(alpha = 0.45f), Color.Transparent),
+                    ),
+                    testTag = "video_retry_button",
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = IceWhite,
+                            modifier = Modifier.size(16.dp),
+                        )
                         Text(
-                            text = stringResource(R.string.video_up_next),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = tokens.primaryText,
+                            text = stringResource(R.string.action_reload),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = IceWhite,
                         )
                     }
+                }
 
-                    items(upNextLectures, key = { it.id }) { nextItem ->
-                        BouncyGlassSurface(
-                            onClick = { onSelectLecture(nextItem) },
-                            shape = RoundedCornerShape(18.dp),
-                            pressedScale = 0.98f,
-                            backgroundBrush = Brush.linearGradient(
-                                listOf(tokens.cardSurfaceElevated, tokens.cardSurface),
-                            ),
-                            borderBrush = tokens.gradientBorderBrush,
-                            testTag = "up_next_${nextItem.id}",
-                            modifier = Modifier.fillMaxWidth(),
+                if (upNextLecture != null) {
+                    BouncyGlassSurface(
+                        onClick = { onNextLecture(upNextLecture) },
+                        shape = RoundedCornerShape(50),
+                        pressedScale = 0.95f,
+                        backgroundBrush = Brush.linearGradient(
+                            listOf(tokens.cardSurfaceElevated, tokens.cardSurface),
+                        ),
+                        borderBrush = tokens.gradientBorderBrush,
+                        testTag = "video_next_on_error_button",
+                        modifier = Modifier.heightIn(min = 44.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(108.dp)
-                                        .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(tokens.heroCardStart),
-                                ) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(LocalContext.current)
-                                            .data(nextItem.thumbnailUrl)
-                                            .crossfade(true)
-                                            .build(),
-                                        contentDescription = nextItem.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                    Text(
-                                        text = nextItem.durationLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 9.sp,
-                                        ),
-                                        color = IceWhite,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(4.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(MidnightDeepest.copy(alpha = 0.82f))
-                                            .padding(horizontal = 5.dp, vertical = 2.dp),
-                                    )
-                                }
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = nextItem.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = tokens.primaryText,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = "${nextItem.branch.displayName} • ${nextItem.semester.label}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = nextItem.branch.accentColor,
-                                    )
-                                }
-                            }
+                            Text(
+                                text = stringResource(R.string.action_next_lecture),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = IceWhite,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = null,
+                                tint = tokens.cyanAccent,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
@@ -842,15 +1106,99 @@ fun VideoPlayerScreen(
     }
 }
 
-private fun formatTime(totalSeconds: Float): String {
-    val safeSec = totalSeconds.toInt().coerceAtLeast(0)
-    val hours = safeSec / 3600
-    val minutes = (safeSec % 3600) / 60
-    val seconds = safeSec % 60
-    return if (hours > 0) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+@Composable
+private fun UpNextLectureRow(
+    lecture: VideoLecture,
+    onClick: () -> Unit,
+) {
+    val tokens = GPBankaThemeTokens.colors
+    val context = LocalContext.current
+
+    BouncyGlassSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        pressedScale = 0.98f,
+        backgroundBrush = Brush.linearGradient(
+            listOf(tokens.cardSurfaceElevated, tokens.cardSurface),
+        ),
+        borderBrush = tokens.gradientBorderBrush,
+        testTag = "up_next_video_${lecture.id}",
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MidnightDeepest),
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(lecture.thumbnailUrl)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = lecture.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MidnightDeepest.copy(alpha = 0.85f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = lecture.durationLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = IceWhite,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = lecture.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = tokens.primaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${lecture.branch.displayName} • ${lecture.semester.label} • ${lecture.instructor}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun formatTime(seconds: Float): String {
+    val total = seconds.toInt().coerceAtLeast(0)
+    val hrs = total / 3600
+    val mins = (total % 3600) / 60
+    val secs = total % 60
+    return if (hrs > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)
     } else {
-        String.format(Locale.US, "%02d:%02d", minutes, seconds)
+        String.format(Locale.US, "%02d:%02d", mins, secs)
     }
 }
 

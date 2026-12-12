@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GP Banka — Content Admin Portal</title>
+  <style>
+    :root {
+      --bg: #070B14;
+      --surface: #11192C;
+      --surface-elev: #17223B;
+      --border: rgba(148, 163, 184, 0.22);
+      --primary: #2563EB;
+      --cyan: #06B6D4;
+      --amber: #F59E0B;
+      --emerald: #10B981;
+      --rose: #F43F5E;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.18), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(6, 182, 212, 0.12), transparent 45%),
+                  var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 64px;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 16px; padding: 20px 24px; border-radius: 22px;
+      background: linear-gradient(135deg, var(--surface-elev), var(--surface));
+      border: 1px solid var(--border); margin-bottom: 22px;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .crest {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: linear-gradient(135deg, var(--primary), var(--cyan));
+      display: grid; place-items: center; font-weight: 800; font-size: 18px; letter-spacing: 0.5px;
+    }
+    .brand h1 { font-size: 20px; font-weight: 800; }
+    .brand p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .pill {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(16, 185, 129, 0.16); color: var(--emerald);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .tabs {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px;
+    }
+    .tab-btn {
+      padding: 11px 18px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-weight: 700; font-size: 14px;
+      cursor: pointer; transition: 0.18s ease;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--primary), var(--cyan));
+      color: #fff; border-color: transparent;
+    }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    @media (min-width: 820px) { .grid { grid-template-columns: 1.1fr 0.9fr; } }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 22px;
+    }
+    .card h2 { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .card .sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+    .field { margin-bottom: 13px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 11px 13px; border-radius: 12px;
+      background: #0B1120; border: 1px solid var(--border); color: var(--text);
+      font-size: 14px; outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--cyan); }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 18px; border-radius: 999px; border: none; font-weight: 700;
+      font-size: 14px; cursor: pointer; transition: 0.15s ease;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--cyan)); color: #fff; width: 100%; }
+    .btn-secondary { background: var(--surface-elev); color: var(--text); border: 1px solid var(--border); }
+    .btn-danger { background: rgba(244, 63, 94, 0.16); color: var(--rose); padding: 6px 11px; font-size: 12px; }
+    .list-item {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding: 13px; border-radius: 14px; background: #0B1120;
+      border: 1px solid var(--border); margin-bottom: 10px;
+    }
+    .list-item h4 { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+    .list-item p { font-size: 12px; color: var(--muted); word-break: break-all; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;
+      background: rgba(6, 182, 212, 0.16); color: var(--cyan); margin-right: 6px;
+    }
+    .thumb-preview {
+      width: 100%; aspect-ratio: 16/9; border-radius: 12px; object-fit: cover;
+      border: 1px solid var(--border); margin-top: 8px; display: none;
+    }
+    .status {
+      margin-top: 12px; padding: 11px 14px; border-radius: 12px; font-size: 13px; display: none;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: var(--emerald);
+    }
+    .status.err {
+      background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.35); color: var(--rose);
+    }
+    .hidden { display: none; }
+    code { background: #0B1120; padding: 2px 6px; border-radius: 6px; color: var(--cyan); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="crest">GPB</div>
+        <div>
+          <h1>GP Banka — Content Admin Portal</h1>
+          <p>Government Polytechnic Banka • Add PDF Notes, Video Lectures &amp; Notices</p>
+        </div>
+      </div>
+      <span class="pill" id="stats-pill">0 PDFs • 0 Videos • 0 Notices</span>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab-btn active" onclick="switchTab('pdf', this)">Study PDFs &amp; PYQs</button>
+      <button class="tab-btn" onclick="switchTab('video', this)">Video Lectures</button>
+      <button class="tab-btn" onclick="switchTab('notice', this)">Campus Notices</button>
+      <button class="tab-btn" onclick="switchTab('publish', this)">Publish &amp; Live Link</button>
+    </nav>
+
+    <!-- TAB 1: ADD PDF -->
+    <section id="tab-pdf" class="grid">
+      <div class="card">
+        <h2>Add PDF Study Material</h2>
+        <p class="sub">Paste any Google Drive PDF link or direct HTTPS <code>.pdf</code> link. Opens natively inside the GP Banka app.</p>
+        <form id="pdf-form">
+          <div class="field"><label>Title</label><input id="pdf-title" required placeholder="e.g. Digital Electronics Unit 1 Notes" /></div>
+          <div class="row2">
+            <div class="field"><label>Subject Code</label><input id="pdf-code" required placeholder="e.g. EC-2021302" /></div>
+            <div class="field"><label>Category</label>
+              <select id="pdf-cat">
+                <option value="STUDY_NOTES">Study Notes</option>
+                <option value="PYQ_PAPERS">PYQ Papers</option>
+                <option value="SBTE_SYLLABUS">SBTE Syllabus</option>
+              </select>
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>Branch</label>
+              <select id="pdf-branch">
+                <option value="ALL">All Branches</option>
+                <option value="EE">Electrical</option>
+                <option value="CE">Civil</option>
+                <option value="ME">Mechanical</option>
+                <option value="ECE">Electronics</option>
+                <option value="CSE">CSE</option>
+              </select>
+            </div>
+            <div class="field"><label>Semester</label>
+              <select id="pdf-sem">
+                <option value="1">Sem 1</option><option value="2">Sem 2</option>
+                <option value="3">Sem 3</option><option value="4">Sem 4</option>
+                <option value="5">Sem 5</option><option value="6">Sem 6</option>
+              </select>
+            </div>
+          </div>
+          <div class="field"><label>PDF / Google Drive Link (HTTPS)</label><input id="pdf-url" type="url" required placeholder="https://drive.google.com/file/d/.../view or https://.../notes.pdf" /></div>
+          <div class="field"><label>Short Description</label><input id="pdf-sub" placeholder="Topics covered in this PDF" /></div>
+          <button type="submit" class="btn btn-primary">Add PDF to Catalog</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Added PDFs</h2>
+        <p class="sub">Items queued for publishing to the GP Banka Android app.</p>
+        <div id="pdf-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: ADD VIDEO -->
+    <section id="tab-video" class="grid hidden">
+      <div class="card">
+        <h2>Add Video Lecture</h2>
+        <p class="sub">Paste any YouTube URL or 11-character Video ID. Plays inside the white-label GP Banka player with zero YouTube UI.</p>
+        <form id="video-form">
+          <div class="field"><label>Lecture Title</label><input id="vid-title" required placeholder="e.g. Thevenin's Theorem Solved Numericals" /></div>
+          <div class="row2">
+            <div class="field"><label>Subject Code</label><input id="vid-code" required placeholder="e.g. EE-2020301" /></div>
+            <div class="field"><label>Duration</label><input id="vid-dur" required placeholder="e.g. 18:45" /></div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>Branch</label>
+              <select id="vid-branch">
+                <option value="ALL">All Branches</option>
+                <option value="EE">Electrical</option>
+                <option value="CE">Civil</option>
+                <option value="ME">Mechanical</option>
+                <option value="ECE">Electronics</option>
+                <option value="CSE">CSE</option>
+              </select>
+            </div>
+            <div class="field"><label>Semester</label>
+              <select id="vid-sem">
+                <option value="1">Sem 1</option><option value="2">Sem 2</option>
+                <option value="3">Sem 3</option><option value="4">Sem 4</option>
+                <option value="5">Sem 5</option><option value="6">Sem 6</option>
+              </select>
+            </div>
+          </div>
+          <div class="row2">
+            <div class="field"><label>Instructor</label><input id="vid-inst" placeholder="e.g. Prof. R. K. Verma / NPTEL" /></div>
+            <div class="field"><label>Topic Tag</label><input id="vid-topic" placeholder="e.g. Network Theory" /></div>
+          </div>
+          <div class="field">
+            <label>YouTube Video Link or Video ID</label>
+            <input id="vid-url" required placeholder="https://www.youtube.com/watch?v=... or youtu.be/..." oninput="previewThumb(this.value)" />
+            <img id="vid-thumb" class="thumb-preview" alt="Video preview" />
+          </div>
+          <div class="field"><label>Description</label><textarea id="vid-desc" rows="2" placeholder="Key concepts covered in this lecture"></textarea></div>
+          <button type="submit" class="btn btn-primary">Add Video to Catalog</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Added Videos</h2>
+        <p class="sub">Video lectures ready to sync with students.</p>
+        <div id="video-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ADD NOTICE -->
+    <section id="tab-notice" class="grid hidden">
+      <div class="card">
+        <h2>Add Campus / SBTE Notice</h2>
+        <p class="sub">Publish exam schedules, circulars, and optional official PDF attachments.</p>
+        <form id="notice-form">
+          <div class="field"><label>Notice Title</label><input id="not-title" required placeholder="e.g. Odd Semester Exam Form Fill-Up Notice" /></div>
+          <div class="row2">
+            <div class="field"><label>Category</label>
+              <select id="not-cat">
+                <option value="EXAM">Exam</option>
+                <option value="SBTE">SBTE</option>
+                <option value="ACADEMIC">Academic</option>
+                <option value="CAMPUS">Campus</option>
+              </select>
+            </div>
+            <div class="field"><label>Reference No.</label><input id="not-ref" placeholder="e.g. GPB/EXAM/2026/501" /></div>
+          </div>
+          <div class="field"><label>Summary</label><textarea id="not-sum" rows="2" required placeholder="Short summary shown on the notice card"></textarea></div>
+          <div class="field"><label>Optional Official Circular PDF Link (HTTPS)</label><input id="not-pdf" type="url" placeholder="https://..." /></div>
+          <button type="submit" class="btn btn-primary">Add Notice to Catalog</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Added Notices</h2>
+        <p class="sub">Notices queued for live sync.</p>
+        <div id="notice-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PUBLISH & LIVE SYNC -->
+    <section id="tab-publish" class="grid hidden">
+      <div class="card">
+        <h2>1-Click Live Cloud Sync</h2>
+        <p class="sub">Push your catalog directly to GitHub Gist or Firebase Realtime Database so the Android app loads your new PDFs and Videos automatically.</p>
+
+        <div class="field">
+          <label>GitHub Personal Access Token (gist scope)</label>
+          <input id="gh-token" type="password" placeholder="ghp_... (stored only in your browser)" />
+        </div>
+        <div class="field">
+          <label>Existing Gist ID (optional — auto-created if empty)</label>
+          <input id="gh-gist-id" placeholder="Leave blank on first publish to create a new Gist" />
+        </div>
+        <button class="btn btn-primary" onclick="publishToGist()">Publish Live to GitHub Gist</button>
+
+        <hr style="border-color: var(--border); margin: 18px 0;" />
+
+        <div class="field">
+          <label>Or Firebase Realtime DB JSON Endpoint</label>
+          <input id="fb-url" placeholder="https://your-project-default-rtdb.firebaseio.com/catalog.json" />
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn btn-secondary" onclick="publishToFirebase()">Push to Firebase RTDB</button>
+          <button class="btn btn-secondary" onclick="downloadJson()">Download catalog.json</button>
+        </div>
+        <div id="publish-status" class="status"></div>
+      </div>
+
+      <div class="card">
+        <h2>Connected to GP Banka App</h2>
+        <p class="sub">Your Android APK is already connected to <code>https://creative-tarsier-dc0d90.netlify.app/catalog.json</code>:</p>
+        <ol style="padding-left: 18px; line-height: 1.75; font-size: 13.5px; color: #CBD5E1;">
+          <li>Add new PDFs, Video Lectures, or Notices using the tabs above.</li>
+          <li><strong>Simple Way (Netlify only):</strong> Click <strong>Download catalog.json</strong>, place it inside your <code>web-admin</code> folder next to <code>index.html</code>, and drop the folder onto your Netlify site's Deploys page.</li>
+          <li><strong>Instant 1-Click Way (Zero Re-Uploads):</strong> Publish once to GitHub Gist or Firebase RTDB on the left, then click <strong>Download catalog.json</strong> (it saves your live feed link automatically) and drop it onto Netlify once. After that, clicking Publish updates every student's app immediately!</li>
+        </ol>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'gp_banka_catalog_v1';
+    let catalog = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"liveFeedUrl":"","study_materials":[],"video_lectures":[],"notices":[]}');
+    if (!catalog.study_materials) catalog.study_materials = [];
+    if (!catalog.video_lectures) catalog.video_lectures = [];
+    if (!catalog.notices) catalog.notices = [];
+
+    document.getElementById('gh-token').value = localStorage.getItem('gp_gh_token') || '';
+    document.getElementById('gh-gist-id').value = localStorage.getItem('gp_gh_gist') || '';
+    document.getElementById('fb-url').value = localStorage.getItem('gp_fb_url') || '';
+
+    async function hydrateFromHostedCatalog() {
+      try {
+        const res = await fetch('./catalog.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const remote = await res.json();
+        const mergeById = (localArr, remoteArr) => {
+          const map = new Map();
+          (remoteArr || []).forEach(x => { if (x && x.id) map.set(x.id, x); });
+          (localArr || []).forEach(x => { if (x && x.id) map.set(x.id, x); });
+          return Array.from(map.values()).sort((a, b) => (b.timestampMillis || 0) - (a.timestampMillis || 0));
+        };
+        if (remote.liveFeedUrl && !catalog.liveFeedUrl) catalog.liveFeedUrl = remote.liveFeedUrl;
+        catalog.study_materials = mergeById(catalog.study_materials, remote.study_materials);
+        catalog.video_lectures = mergeById(catalog.video_lectures, remote.video_lectures);
+        catalog.notices = mergeById(catalog.notices, remote.notices);
+        save();
+      } catch (e) {}
+    }
+
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(catalog));
+      renderAll();
+    }
+
+    function switchTab(id, btn) {
+      ['pdf', 'video', 'notice', 'publish'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== id);
+      });
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function extractYtId(input) {
+      const s = (input || '').trim();
+      if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+      const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
+      return m ? m[1] : null;
+    }
+
+    function previewThumb(val) {
+      const id = extractYtId(val);
+      const img = document.getElementById('vid-thumb');
+      if (id) {
+        img.src = `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+        img.style.display = 'block';
+      } else {
+        img.style.display = 'none';
+      }
+    }
+
+    document.getElementById('pdf-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const url = document.getElementById('pdf-url').value.trim();
+      if (!url.startsWith('https://')) { alert('Please enter a valid HTTPS link.'); return; }
+      catalog.study_materials.unshift({
+        id: 'pdf_' + Date.now(),
+        title: document.getElementById('pdf-title').value.trim(),
+        subjectCode: document.getElementById('pdf-code').value.trim(),
+        subtitle: document.getElementById('pdf-sub').value.trim() || 'Official GP Banka study resource',
+        branchCode: document.getElementById('pdf-branch').value,
+        semesterNumber: parseInt(document.getElementById('pdf-sem').value, 10),
+        categoryCode: document.getElementById('pdf-cat').value,
+        pdfUrl: url,
+        departmentLabel: 'GP Banka',
+        metaDetail: 'PDF Document',
+        updatedLabel: 'Just Added',
+        timestampMillis: Date.now()
+      });
+      e.target.reset();
+      save();
+    });
+
+    document.getElementById('video-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const ytId = extractYtId(document.getElementById('vid-url').value);
+      if (!ytId) { alert('Please enter a valid YouTube video URL or 11-character video ID.'); return; }
+      catalog.video_lectures.unshift({
+        id: 'vid_' + Date.now(),
+        title: document.getElementById('vid-title').value.trim(),
+        subjectCode: document.getElementById('vid-code').value.trim(),
+        description: document.getElementById('vid-desc').value.trim() || 'Polytechnic engineering lecture',
+        instructor: document.getElementById('vid-inst').value.trim() || 'GP Banka Faculty',
+        branchCode: document.getElementById('vid-branch').value,
+        semesterNumber: parseInt(document.getElementById('vid-sem').value, 10),
+        youtubeVideoId: ytId,
+        durationLabel: document.getElementById('vid-dur').value.trim(),
+        topicTag: document.getElementById('vid-topic').value.trim() || 'Lecture',
+        updatedLabel: 'New',
+        timestampMillis: Date.now()
+      });
+      e.target.reset();
+      document.getElementById('vid-thumb').style.display = 'none';
+      save();
+    });
+
+    document.getElementById('notice-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const now = new Date();
+      const dateBadge = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+      const sum = document.getElementById('not-sum').value.trim();
+      catalog.notices.unshift({
+        id: 'not_' + Date.now(),
+        title: document.getElementById('not-title').value.trim(),
+        summary: sum,
+        fullDetails: sum,
+        categoryCode: document.getElementById('not-cat').value,
+        dateBadge,
+        referenceNumber: document.getElementById('not-ref').value.trim() || 'GPB/NOTICE',
+        isPinned: true,
+        attachmentPdfUrl: document.getElementById('not-pdf').value.trim(),
+        timestampMillis: Date.now()
+      });
+      e.target.reset();
+      save();
+    });
+
+    function removeItem(type, id) {
+      catalog[type] = catalog[type].filter(item => item.id !== id);
+      save();
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function renderAll() {
+      document.getElementById('stats-pill').textContent =
+        `${catalog.study_materials.length} PDFs • ${catalog.video_lectures.length} Videos • ${catalog.notices.length} Notices`;
+
+      document.getElementById('pdf-list').innerHTML = catalog.study_materials.length
+        ? catalog.study_materials.map(p => `
+            <div class="list-item">
+              <div>
+                <span class="badge">${escapeHtml(p.branchCode)} • Sem ${p.semesterNumber}</span>
+                <h4>${escapeHtml(p.title)}</h4>
+                <p>${escapeHtml(p.pdfUrl)}</p>
+              </div>
+              <button class="btn btn-danger" onclick="removeItem('study_materials','${p.id}')">Remove</button>
+            </div>`).join('')
+        : '<p class="sub">No custom PDFs added yet.</p>';
+
+      document.getElementById('video-list').innerHTML = catalog.video_lectures.length
+        ? catalog.video_lectures.map(v => `
+            <div class="list-item">
+              <div>
+                <span class="badge">${escapeHtml(v.branchCode)} • Sem ${v.semesterNumber}</span>
+                <h4>${escapeHtml(v.title)}</h4>
+                <p>YouTube ID: ${escapeHtml(v.youtubeVideoId)} • ${escapeHtml(v.durationLabel)}</p>
+              </div>
+              <button class="btn btn-danger" onclick="removeItem('video_lectures','${v.id}')">Remove</button>
+            </div>`).join('')
+        : '<p class="sub">No custom videos added yet.</p>';
+
+      document.getElementById('notice-list').innerHTML = catalog.notices.length
+        ? catalog.notices.map(n => `
+            <div class="list-item">
+              <div>
+                <span class="badge">${escapeHtml(n.categoryCode)} • ${escapeHtml(n.dateBadge)}</span>
+                <h4>${escapeHtml(n.title)}</h4>
+                <p>${escapeHtml(n.summary)}</p>
+              </div>
+              <button class="btn btn-danger" onclick="removeItem('notices','${n.id}')">Remove</button>
+            </div>`).join('')
+        : '<p class="sub">No custom notices added yet.</p>';
+    }
+
+    function showStatus(msg, isErr) {
+      const el = document.getElementById('publish-status');
+      el.textContent = msg;
+      el.className = 'status' + (isErr ? ' err' : '');
+      el.style.display = 'block';
+    }
+
+    async function publishToGist() {
+      const token = document.getElementById('gh-token').value.trim();
+      const gistId = document.getElementById('gh-gist-id').value.trim();
+      if (!token) { showStatus('Please enter a GitHub Personal Access Token with gist scope.', true); return; }
+      localStorage.setItem('gp_gh_token', token);
+      try {
+        const endpoint = gistId ? `https://api.github.com/gists/${gistId}` : 'https://api.github.com/gists';
+        const res = await fetch(endpoint, {
+          method: gistId ? 'PATCH' : 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            description: 'GP Banka Live Student App Catalog',
+            public: true,
+            files: { 'catalog.json': { content: JSON.stringify(catalog, null, 2) } }
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'GitHub API error');
+        document.getElementById('gh-gist-id').value = data.id;
+        localStorage.setItem('gp_gh_gist', data.id);
+        const rawUrl = data.files['catalog.json'].raw_url.replace(/\/raw\/[^/]+\//, '/raw/');
+        catalog.liveFeedUrl = rawUrl;
+        save();
+        showStatus('Published! liveFeedUrl saved automatically: ' + rawUrl, false);
+      } catch (err) {
+        showStatus('Publish failed: ' + err.message, true);
+      }
+    }
+
+    async function publishToFirebase() {
+      const url = document.getElementById('fb-url').value.trim();
+      if (!url.startsWith('https://')) { showStatus('Enter a valid HTTPS Firebase Realtime DB .json URL.', true); return; }
+      localStorage.setItem('gp_fb_url', url);
+      catalog.liveFeedUrl = url;
+      save();
+      try {
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(catalog)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        showStatus('Synced live to Firebase RTDB! App will pull updates automatically.', false);
+      } catch (err) {
+        showStatus('Firebase sync failed: ' + err.message, true);
+      }
+    }
+
+    function downloadJson() {
+      const blob = new Blob([JSON.stringify(catalog, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'catalog.json';
+      a.click();
+      showStatus('Downloaded catalog.json! Upload it alongside index.html to your Netlify site.', false);
+    }
+
+    renderAll();
+    hydrateFromHostedCatalog();
+  </script>
+</body>
+</html>
